@@ -1,17 +1,23 @@
 SOURCES := src/*.c src/elements/*.c src/graphics/*.c
-CFLAGS := -w -std=c99 -D_POSIX_C_SOURCE=200112L -Iincludes/ -DLUACONSOLE
+CFLAGS := -w -std=c99 -fcommon -D_POSIX_C_SOURCE=200112L -Iincludes/ -DLUACONSOLE
 OFLAGS := -O3 -ffast-math -ftree-vectorize -funsafe-math-optimizations
-LFLAGS := -lpthread -lX11 -lSDL -lm -lbz2 -llua5.1
+LFLAGS := -lpthread -lX11 -lSDL -lfftw3f -lm -lbz2 -llua5.1
 LFLAGS_X := -lm -lbz2 -lSDLmain -I/Library/Frameworks/Python.framework/Versions/$(PY_VERSION)/include/python$(PY_VERSION)
+LFLAGS_WIN ?= -lmingw32 -Wl,-Bstatic -lgnurx -ltre -lintl -liconv -lcharset -Wl,-Bdynamic -lws2_32 -lSDLmain -lpthread -lSDL -Wl,-Bstatic -lfftw3f -Wl,-Bdynamic -lm -Wl,-Bstatic -lbz2 -Wl,-Bdynamic -llua5.1
 MFLAGS_SSE3 := -march=native -DX86 -DX86_SSE3 -msse3
 MFLAGS_SSE2 := -march=native -DX86 -DX86_SSE2 -msse2
 MFLAGS_SSE := -march=native -DX86 -DX86_SSE
+MFLAGS_SSE3_64 := -march=x86-64 -mtune=generic -DX86 -DX86_SSE3 -msse3
 FLAGS_DBUG := -Wall -std=c99 -D_POSIX_C_SOURCE=200112L -pg -DX86 -DX86_SSE3 -msse3 -g
 COMPILER := gcc
 WIN_COMPILER := gcc
 WIN_RES := windres
+CC_WIN64 ?= x86_64-w64-mingw32-gcc
+WIN64_RES ?= x86_64-w64-mingw32-windres
+WIN64_STRIP ?= x86_64-w64-mingw32-strip
 LINUX_TARG := powder-64-sse2 powder-sse powder-sse2
 WIN32_TARG := powder-sse.exe powder-sse2.exe
+WIN64_TARG := powder-64-sse3.exe
 
 render: $(SOURCES)
 	$(COMPILER) -m32 -o$@ $(CFLAGS) $(OFLAGS) $(LFLAGS) $(MFLAGS_SSE3) $(SOURCES) -DLIN32 -DRENDERER
@@ -53,7 +59,7 @@ powder-64-sse3-opengl: $(SOURCES)
 	strip $@
 	mv $@ build
 powder-64-sse3: $(SOURCES)
-	$(COMPILER) -m64 -o$@ $(CFLAGS) $(OFLAGS) $(MFLAGS_SSE3) $(SOURCES) $(LFLAGS) -DLIN64
+	$(COMPILER) -m64 -o$@ $(CFLAGS) $(OFLAGS) $(MFLAGS_SSE3_64) $(SOURCES) $(LFLAGS) -Wl,--disable-new-dtags -Wl,-rpath,'$$ORIGIN' -DLIN64
 	strip $@
 	mv $@ build
 powder-64-sse2: $(SOURCES)
@@ -66,6 +72,9 @@ powder-icc: $(SOURCES)
 
 powder-res.o: src/Resources/powder-res.rc src/Resources/powder.ico src/Resources/document.ico
 	$(WIN_RES) src/Resources/powder-res.rc powder-res.o
+
+powder-res-64.o: src/Resources/powder-res.rc src/Resources/powder.ico src/Resources/document.ico
+	$(WIN64_RES) src/Resources/powder-res.rc powder-res-64.o
 
 powder-sse3.exe: $(SOURCES) powder-res.o
 	$(WIN_COMPILER) -o$@ $(CFLAGS) $(OFLAGS) $(MFLAGS_SSE3) $(SOURCES) powder-res.o -lmingw32 -lregex -lws2_32 -lSDLmain $(LFLAGS) -mwindows -DWIN32
@@ -82,6 +91,12 @@ powder-sse2.exe: $(SOURCES) powder-res.o
 powder-sse.exe: $(SOURCES) powder-res.o
 	$(WIN_COMPILER) -o$@ $(CFLAGS) $(OFLAGS) $(MFLAGS_SSE) $(SOURCES) powder-res.o -lmingw32 -lregex -lws2_32 -lSDLmain $(LFLAGS) -mwindows -DWIN32
 	strip $@
+	chmod 0644 $@
+	mv $@ build
+
+powder-64-sse3.exe: $(SOURCES) powder-res-64.o
+	$(CC_WIN64) -m64 -o$@ $(CFLAGS) $(OFLAGS) $(MFLAGS_SSE3_64) -DWIN32 $(SOURCES) powder-res-64.o $(LFLAGS_WIN) -mwindows
+	$(WIN64_STRIP) $@
 	chmod 0644 $@
 	mv $@ build
 

@@ -19,11 +19,17 @@
 #include <interface.h>
 #include <misc.h>
 #include <console.h>
+#ifdef LUACONSOLE
+#include <luaconsole.h>
+#endif
 #include <images.h>
 #if defined(WIN32) && !defined(__GNUC__)
 #include <io.h>
 #else
 #include <dirent.h>
+#endif
+#ifdef WIN32
+#include <direct.h>
 #endif
 
 SDLMod sdl_mod;

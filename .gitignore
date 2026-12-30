@@ -1,3 +1,4 @@
 /lua/
 /Run/
 /build/
+*.o

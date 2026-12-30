@@ -6,6 +6,13 @@
 #include <defines.h>
 #include <http.h>
 #include <interface.h>
+#ifdef WIN32
+#include <direct.h>
+#define getcwd _getcwd
+#define chdir _chdir
+#else
+#include <unistd.h>
+#endif
 
 lua_State *l;
 int step_functions[6] = {0, 0, 0, 0, 0, 0};
@@ -563,7 +570,7 @@ int luatpt_set_property(lua_State* l)
         offset = offsetof(particle, hardness);
         format = 1;
     }
-    else if (strcmp(prop,"name")==NULL)
+    else if (strcmp(prop,"name")==0)
     {
         offset = offsetof(particle, name);
         format = 4;
@@ -668,7 +675,7 @@ int luatpt_set_property(lua_State* l)
                 }
                 else if(format==4)
                 {
-                    *((char*)(((void*)&parts[i])+offset)) = s;
+                    *((char **)(((void*)&parts[i])+offset)) = s;
                 }
                 else
                 {
@@ -702,7 +709,7 @@ int luatpt_set_property(lua_State* l)
         }
         else if(format==4)
         {
-            *((char*)(((void*)&parts[i])+offset)) = s;
+            *((char **)(((void*)&parts[i])+offset)) = s;
         }
         else
         {
@@ -868,7 +875,7 @@ int luatpt_set_global_property(lua_State* l)
         offset = offsetof(part_type, hardness);
         format = 1;
     }
-    else if (strcmp(prop,"name")==NULL)
+    else if (strcmp(prop,"name")==0)
     {
         offset = offsetof(part_type, name);
         format = 4;
@@ -958,7 +965,7 @@ int luatpt_set_global_property(lua_State* l)
                 }
                 else if(format==4)
                 {
-                    *((char*)(((void*)&ptypes[i])+offset)) = s;
+                    *((char **)(((void*)&ptypes[i])+offset)) = s;
                 }
                 else
                 {
@@ -988,7 +995,7 @@ int luatpt_set_global_property(lua_State* l)
         }
         else if(format==4)
         {
-            *((char*)(((void*)&ptypes[i])+offset)) = s;
+            *((char **)(((void*)&ptypes[i])+offset)) = s;
         }
         else
         {
