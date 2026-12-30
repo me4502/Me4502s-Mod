@@ -21,6 +21,7 @@ int update_TNT(UPDATE_FUNC_ARGS) {
                             pv[y/CELL+1][x/CELL+1] += 15.0f;
                     }
                     kill_part(i);
+                    return 1;
                 }
             }
     return 0;

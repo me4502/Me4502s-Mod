@@ -23,13 +23,14 @@ int update_CNVR(UPDATE_FUNC_ARGS) {
                         parts[i].ctype = pmap[y+ry][x+rx]&TYPE;
 	}
 	else {
-        int r, rx, ry;
+        int r, ri, rx, ry;
         for (rx=-2; rx<3; rx++)
             for (ry=-2; ry<3; ry++)
                 if (x+rx>=0 && y+ry>0 && x+rx<XRES && y+ry<YRES && (rx || ry))
                 {
                     r = pmap[y+ry][x+rx];
-                    if ((r>>PS)>=NPART || !r)
+                    ri = r>>PS;
+                    if (!r || ri < 0 || ri >= NPART)
                         continue;
                     if (x+rx>=0 && y+ry>0 && x+rx<XRES && y+ry<YRES &&
 				        pmap[y+ry][x+rx] &&
@@ -46,8 +47,8 @@ int update_CNVR(UPDATE_FUNC_ARGS) {
 				        (pmap[y+ry][x+rx]&TYPE)!=TYPE){
                             part_change_type(r>>PS,x+rx,y+ry,parts[i].ctype);
                     }
-                    if (parts[r>>PS].type==self){
-                        parts[r>>PS].ctype=parts[i].ctype;
+                    if (parts[ri].type==self){
+                        parts[ri].ctype=parts[i].ctype;
                     }
                 }
 	}

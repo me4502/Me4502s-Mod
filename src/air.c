@@ -303,9 +303,9 @@ void update_grav()
 		}
 	}
 	memcpy(th_ogravmap, th_gravmap, sizeof(th_gravmap));
-	bilinear_interpolation(th_gravy, th_gravyf, XRES/CELL, YRES/CELL, XRES, YRES);
-	bilinear_interpolation(th_gravx, th_gravxf, XRES/CELL, YRES/CELL, XRES, YRES);
-	bilinear_interpolation(th_gravp, th_gravpf, XRES/CELL, YRES/CELL, XRES, YRES);
+	bilinear_interpolation(&th_gravy[0][0], th_gravyf, XRES/CELL, YRES/CELL, XRES, YRES);
+	bilinear_interpolation(&th_gravx[0][0], th_gravxf, XRES/CELL, YRES/CELL, XRES, YRES);
+	bilinear_interpolation(&th_gravp[0][0], th_gravpf, XRES/CELL, YRES/CELL, XRES, YRES);
 }
 
 #else
@@ -360,9 +360,9 @@ void update_grav(void)
 			}
 		}
 	}
-	bilinear_interpolation(th_gravy, th_gravyf, XRES/CELL, YRES/CELL, XRES, YRES);
-    bilinear_interpolation(th_gravx, th_gravxf, XRES/CELL, YRES/CELL, XRES, YRES);
-    bilinear_interpolation(th_gravp, th_gravpf, XRES/CELL, YRES/CELL, XRES, YRES);
+	bilinear_interpolation(&th_gravy[0][0], th_gravyf, XRES/CELL, YRES/CELL, XRES, YRES);
+    bilinear_interpolation(&th_gravx[0][0], th_gravxf, XRES/CELL, YRES/CELL, XRES, YRES);
+    bilinear_interpolation(&th_gravp[0][0], th_gravpf, XRES/CELL, YRES/CELL, XRES, YRES);
 fin:
 	memcpy(th_ogravmap, th_gravmap, sizeof(th_gravmap));
 	memset(th_gravmap, 0, sizeof(th_gravmap));

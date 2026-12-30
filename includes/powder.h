@@ -1399,6 +1399,7 @@ extern unsigned char cb_bmap[YRES/CELL][XRES/CELL];
 extern unsigned char cb_emap[YRES/CELL][XRES/CELL];
 
 extern int pfree;
+int alloc_free_part(void);
 
 extern unsigned pmap[YRES][XRES];
 unsigned cb_pmap[YRES][XRES];

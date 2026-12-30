@@ -34,7 +34,11 @@
 #include <SDL/SDL_audio.h>
 #include <bzlib.h>
 #include <time.h>
+#ifndef __EMSCRIPTEN__
 #include <pthread.h>
+#else
+#include <emscripten/html5.h>
+#endif
 
 #ifdef WIN32
 #include <direct.h>
@@ -65,6 +69,7 @@
 
 pixel *vid_buf;
 
+#ifndef __EMSCRIPTEN__
 #define NUM_SOUNDS 2
 struct sample
 {
@@ -137,6 +142,12 @@ void play_sound(char *file)
     sounds[index].dpos = 0;
     SDL_UnlockAudio();
 }
+#else
+void play_sound(char *file)
+{
+    (void)file;
+}
+#endif
 
 static const char *it_msg =
     "\brThe Powder Toy - http://powdertoy.co.uk, irc.freenode.net #powder\n"
@@ -206,11 +217,13 @@ sign signs[MAXSIGNS];
 
 int numCores = 4;
 
+#ifndef __EMSCRIPTEN__
 pthread_t gravthread;
 pthread_mutex_t gravmutex;
 pthread_cond_t gravcv;
 int grav_ready = 0;
 int gravthread_done = 0;
+#endif
 
 int core_count()
 {
@@ -1548,6 +1561,7 @@ int set_scale(int scale, int kiosk)
     return 1;
 }
 
+#ifndef __EMSCRIPTEN__
 void* update_grav_async(void* unused)
 {
     int done = 0;
@@ -1613,6 +1627,32 @@ void stop_grav_async()
         ngrav_enable = 0;
     }
 }
+#else
+void start_grav_async()
+{
+    if (!ngrav_enable)
+    {
+        memset(th_ogravmap, 0, sizeof(th_ogravmap));
+        memset(th_gravmap, 0, sizeof(th_gravmap));
+        memset(th_gravy, 0, sizeof(th_gravy));
+        memset(th_gravx, 0, sizeof(th_gravx));
+#ifdef GRAVFFT
+        grav_fft_init();
+#endif
+        ngrav_enable = 1;
+    }
+}
+
+void stop_grav_async()
+{
+    if (ngrav_enable)
+    {
+        memset(gravy, 0, sizeof(gravy));
+        memset(gravx, 0, sizeof(gravx));
+        ngrav_enable = 0;
+    }
+}
+#endif
 
 #ifdef RENDERER
 int main(int argc, char *argv[])
@@ -1748,7 +1788,9 @@ int main(int argc, char *argv[])
     pixel *load_img=NULL;//, *fbi_img=NULL;
     int save_mode=0, save_x=0, save_y=0, save_w=0, save_h=0, copy_mode=0;
     unsigned int hsvSave = PIXRGB(0,255,127);//this is hsv format
+#ifndef __EMSCRIPTEN__
     SDL_AudioSpec fmt;
+#endif
     int username_flash = 0, username_flash_t = 1;
 #ifdef PYCONSOLE
     PyObject *pname,*pmodule,*pfunc,*pvalue,*pargs,*pstep,*pkey;
@@ -1773,6 +1815,7 @@ int main(int argc, char *argv[])
 
     GSPEED = 1;
 
+#ifndef __EMSCRIPTEN__
     /* Set 16-bit stereo audio at 22Khz */
     fmt.freq = 22050;
     fmt.format = AUDIO_S16;
@@ -1780,6 +1823,7 @@ int main(int argc, char *argv[])
     fmt.samples = 512;
     fmt.callback = mixaudio;
     fmt.userdata = NULL;
+#endif
 
 #ifdef LUACONSOLE
     luacon_open();
@@ -1880,6 +1924,20 @@ old_ver_len = textwidth((char*)old_ver_msg);
     //fbi_img = render_packed_rgb(fbi, FBI_W, FBI_H, FBI_CMP);
 
     load_presets();
+
+#ifdef __EMSCRIPTEN__
+    {
+        double window_width, window_height;
+        sdl_scale = 1;
+        if (emscripten_get_element_css_size(EMSCRIPTEN_EVENT_TARGET_WINDOW,
+            &window_width, &window_height) == EMSCRIPTEN_RESULT_SUCCESS &&
+            window_width >= 2 * (XRES+BARSIZE))
+        {
+            sdl_scale = 2;
+        }
+    }
+#endif
+
     for (i=1; i<argc; i++)
     {
         if (!strncmp(argv[i], "scale:", 6))
@@ -1901,6 +1959,7 @@ old_ver_len = textwidth((char*)old_ver_msg);
             //sdl_scale = 2; //Removed because some displays cannot handle the resolution
             hud_enable = 0;
         }
+#ifndef __EMSCRIPTEN__
         else if (!strncmp(argv[i], "sound", 5))
         {
             /* Open the audio device and start playing sound! */
@@ -1914,6 +1973,7 @@ old_ver_len = textwidth((char*)old_ver_msg);
                 SDL_PauseAudio(0);
             }
         }
+#endif
         else if (!strncmp(argv[i], "scripts", 5))
         {
             file_script = 1;
@@ -1964,7 +2024,7 @@ http_ver_check = http_async_req_start(NULL, "http://bbgmod.webs.com/version.txt"
     {
         FILE *f=fopen("lua" PATH_SEP "mods.txt", "wb");
         if (!f)
-            return;
+            return 1;
         fclose(f);
     }
 #else
@@ -1973,7 +2033,7 @@ if (exists("lua" PATH_SEP "mods.txt")!=1)
 {
     FILE *f=fopen("lua" PATH_SEP "mods.txt", "wb");
     if (!f)
-        return;
+        return 1;
     fclose(f);
 }
 #endif
@@ -2045,6 +2105,28 @@ else //clear screen every frame
         if(sl == WL_GRAV+200 || sr == WL_GRAV+200)
             draw_grav_zones(part_vbuf);
 
+ #ifdef __EMSCRIPTEN__
+        if (ngrav_enable)
+        {
+            float *tmpf;
+            memcpy(th_gravmap, gravmap, sizeof(gravmap));
+            update_grav();
+            memcpy(gravy, th_gravy, sizeof(gravy));
+            memcpy(gravx, th_gravx, sizeof(gravx));
+            memcpy(gravp, th_gravp, sizeof(gravp));
+            tmpf = gravyf;
+            gravyf = th_gravyf;
+            th_gravyf = tmpf;
+            tmpf = gravxf;
+            gravxf = th_gravxf;
+            th_gravxf = tmpf;
+            tmpf = gravpf;
+            gravpf = th_gravpf;
+            th_gravpf = tmpf;
+            membwand(gravy, gravmask, sizeof(gravy), sizeof(gravmask));
+            membwand(gravx, gravmask, sizeof(gravx), sizeof(gravmask));
+        }
+ #else
         if(ngrav_enable)
         {
             pthread_mutex_lock(&gravmutex);
@@ -2078,6 +2160,7 @@ else //clear screen every frame
             membwand(gravy, gravmask, sizeof(gravy), sizeof(gravmask));
             membwand(gravx, gravmask, sizeof(gravx), sizeof(gravmask));
         }
+ #endif
 
         if (!sys_pause||framerender) //Only update if not paused
             memset(gravmap, 0, sizeof(gravmap)); //Clear the old gravmap
@@ -2283,6 +2366,7 @@ if (sscanf(ver_data, "%d.%d", &major, &minor)==2)
             {
                 framerender = 1;
             }
+#ifndef __EMSCRIPTEN__
             if ((sdl_key=='l' || sdl_key=='k') && stamps[0].name[0])
             {
                 if (load_mode)
@@ -2320,6 +2404,7 @@ if (sscanf(ver_data, "%d.%d", &major, &minor)==2)
                     it = 50;
                 save_mode = 1;
             }
+#endif
             if (sdl_key=='1')
             {
                 set_cmode(CM_VEL);
@@ -2903,6 +2988,7 @@ if (sscanf(ver_data, "%d.%d", &major, &minor)==2)
 
         mx = x;
         my = y;
+#ifndef __EMSCRIPTEN__
         if (b && !bq && x>=(XRES-19-new_message_len)*sdl_scale &&
                 x<=(XRES-14)*sdl_scale && y>=(YRES-37)*sdl_scale && y<=(YRES-24)*sdl_scale && svf_messages)
         {
@@ -2942,6 +3028,7 @@ if (sscanf(ver_data, "%d.%d", &major, &minor)==2)
                 open_link("http://powdertoy.co.uk/Conversations.html");
             }
         }
+#endif
         /*
                 if(b && !bq && x>=(XRES-19-old_ver_len)*sdl_scale &&
                         x<=(XRES-14)*sdl_scale && y>=(YRES-22)*sdl_scale && y<=(YRES-9)*sdl_scale && old_version)
@@ -2982,6 +3069,34 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
         */
         if (y>=sdl_scale*(YRES+(MENUSIZE-20))) //mouse checks for buttons at the bottom, to draw mouseover texts
         {
+#ifdef __EMSCRIPTEN__
+            if (x>=((XRES+BARSIZE-(510-351))*sdl_scale) && x<((XRES+BARSIZE-(510-366))*sdl_scale))
+            {
+                db = 270;
+                if (da < 51)
+                    da ++;
+            }
+            else if (x>=((XRES+BARSIZE-(510-367))*sdl_scale) && x<=((XRES+BARSIZE-(510-383))*sdl_scale))
+            {
+                db = 266;
+                if (da < 51)
+                    da ++;
+            }
+            else if (x>=((XRES+BARSIZE-(510-494))*sdl_scale) && x<=((XRES+BARSIZE-(510-509))*sdl_scale))
+            {
+                db = sys_pause ? 264 : 263;
+                if (da < 51)
+                    da ++;
+            }
+            else if (x>=((XRES+BARSIZE-(510-476))*sdl_scale) && x<=((XRES+BARSIZE-(510-491))*sdl_scale))
+            {
+                db = 267;
+                if (da < 51)
+                    da ++;
+            }
+            else if (da > 0)
+                da --;
+#else
             if (x>=189*sdl_scale && x<=202*sdl_scale && svf_login && svf_open && svf_myvote==0)
             {
                 db = svf_own ? 275 : 272;
@@ -3078,6 +3193,7 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
             }
             else if (da > 0)
                 da --;
+#endif
         }
         else if (da > 0)//fade away mouseover text
             da --;
@@ -3191,6 +3307,7 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
             {
                 if (!lb)//mouse is NOT held down, so it is a first click
                 {
+#ifndef __EMSCRIPTEN__
                     if (x>=189 && x<=202 && svf_login && svf_open && svf_myvote==0 && svf_own==0)
                     {
                         if (execute_vote(vid_buf, svf_id, "Up"))
@@ -3207,6 +3324,7 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
                     }
                     if (x>=219 && x<=(XRES+BARSIZE-(510-349)) && svf_login && svf_open)
                         tag_list_ui(vid_buf);
+#endif
                     if (x>=(XRES+BARSIZE-(510-367)) && x<=(XRES+BARSIZE-(510-383)) && !bq)
                     {
                         clear_sim();
@@ -3229,6 +3347,7 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
                         gravityMode = 0;
                         airMode = 0;
                     }
+#ifndef __EMSCRIPTEN__
                     if (x>=(XRES+BARSIZE-(510-385)) && x<=(XRES+BARSIZE-(510-476)))
                     {
                         login_ui(vid_buf);
@@ -3238,12 +3357,14 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
                             http_session_check = NULL;
                         }
                     }
+#endif
                     if(sdl_mod & (KMOD_LCTRL|KMOD_RCTRL))
                     {
                         if (x>=(XRES+BARSIZE-(510-351)) && x<(XRES+BARSIZE-(510-366)) && !bq)
                         {
                             lua_preset_ui(vid_buf);
                         }
+#ifndef __EMSCRIPTEN__
                         if (x>=37 && x<=187)
                         {
                             save_filename_ui(vid_buf);
@@ -3253,6 +3374,7 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
                         {
                             catalogue_ui(vid_buf);
                         }
+#endif
                     }
                     else
                     {
@@ -3260,6 +3382,7 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
                         {
                             simulation_ui(vid_buf);
                         }
+#ifndef __EMSCRIPTEN__
                         if (x>=37 && x<=187 && svf_login)
                         {
                             if (!svf_open || !svf_own || x>51)
@@ -3289,13 +3412,16 @@ sprintf(tmp, "Your version: %d.%d, new version: %d.%d.", ME4502_MAJOR_VERSION, M
                             memset(fire_g, 0, sizeof(fire_g));
                             memset(fire_b, 0, sizeof(fire_b));
                         }
+#endif
                     }
+#ifndef __EMSCRIPTEN__
                     if (x>=19 && x<=35 && svf_last && (svf_open || svf_fileopen) && !bq)
                     {
                         //int tpval = sys_pause;
                         parse_save(svf_last, svf_lsize, 1, 0, 0, bmap, fvx, fvy, signs, parts, pmap);
                         //sys_pause = tpval;
                     }
+#endif
                     if (x>=(XRES+BARSIZE-(510-476)) && x<=(XRES+BARSIZE-(510-491)) && !bq)
                     {
                         if (b & SDL_BUTTON_LMASK)
@@ -3853,7 +3979,9 @@ if (!console_mode)
                 player2[2] = PT_DUST;
         }
     }
+#ifndef __EMSCRIPTEN__
     SDL_CloseAudio();
+#endif
     http_done();
 #ifdef GRAVFFT
   grav_fft_cleanup();

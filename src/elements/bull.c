@@ -34,6 +34,7 @@ int update_BULL(UPDATE_FUNC_ARGS) {
                         continue;
                     if(parts[r>>PS].type!=PT_NONE && parts[r>>PS].type!=self){
                         kill_part(i);
+                        return 1;
                     }
                 }
     } else if(parts[i].tmp==0){
@@ -63,7 +64,9 @@ int update_BULL(UPDATE_FUNC_ARGS) {
                                 }
                         for(nxj=-rad; nxj<=rad; nxj++)
                             for(nxi=-rad; nxi<=rad; nxi++)
-                                if((pow(nxi,2))/(pow(rad,2))+(pow(nxj,2))/(pow(rad,2))<=1)
+                                if((pow(nxi,2))/(pow(rad,2))+(pow(nxj,2))/(pow(rad,2))<=1
+                                    && x+nxi>=0 && x+nxi<XRES
+                                    && y+nxj>=0 && y+nxj<YRES)
                                     if((pmap[y+nxj][x+nxi]&TYPE)!=PT_DMND && (pmap[y+nxj][x+nxi]&TYPE)!=PT_GOLD && (pmap[y+nxj][x+nxi]&TYPE)!=PT_CLNE && (pmap[y+nxj][x+nxi]&TYPE)!=PT_PCLN && (pmap[y+nxj][x+nxi]&TYPE)!=PT_BCLN){
                                         delete_part(x+nxi, y+nxj);
                                         pv[(y+nxj)/CELL][(x+nxi)/CELL] += 0.1f;
@@ -77,6 +80,7 @@ int update_BULL(UPDATE_FUNC_ARGS) {
                         //create_parts(x, y, 9, 9, PT_BULL);
                         //create_parts(x, y, 8, 8, PT_NONE);
                         kill_part(i);
+                        return 1;
                     }
                 }
     }

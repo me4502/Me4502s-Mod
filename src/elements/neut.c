@@ -17,10 +17,9 @@ int create_n_parts(int n, int x, int y, float vx, float vy, float temp, int t)//
 	for (c=0; c<n; c++) {
 		float r = (rand()%128+128)/127.0f;
 		float a = (rand()%360)*M_PI/180.0f;
-		if (pfree == -1)
+		i = alloc_free_part();
+		if (i == -1)
 			return -1;
-		i = pfree;
-		pfree = parts[i].life;
 		if (i>parts_lastActiveIndex) parts_lastActiveIndex = i;
 
 		parts[i].x = (float)x;

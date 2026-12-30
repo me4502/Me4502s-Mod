@@ -304,6 +304,16 @@ void sdl_blit_1(int x, int y, int w, int h, pixel *src, int pitch)
         if (SDL_LockSurface(sdl_scrn)<0)
             return;
     dst=(pixel *)sdl_scrn->pixels+y*sdl_scrn->pitch/PIXELSIZE+x;
+#ifdef __EMSCRIPTEN__
+    for (j=0; j<h; j++)
+    {
+        int i;
+        for (i=0; i<w; i++)
+            dst[i] = PIXR(src[i]) | (PIXG(src[i])<<8) | (PIXB(src[i])<<16) | 0xFF000000;
+        dst+=sdl_scrn->pitch/PIXELSIZE;
+        src+=pitch;
+    }
+#else
     if (SDL_MapRGB(sdl_scrn->format,0x33,0x55,0x77)!=PIXPACK(0x335577))
     {
         //pixel format conversion
@@ -332,6 +342,7 @@ void sdl_blit_1(int x, int y, int w, int h, pixel *src, int pitch)
             src+=pitch;
         }
     }
+#endif
     if (SDL_MUSTLOCK(sdl_scrn))
         SDL_UnlockSurface(sdl_scrn);
     SDL_UpdateRect(sdl_scrn,0,0,0,0);
@@ -346,6 +357,23 @@ void sdl_blit_2(int x, int y, int w, int h, pixel *src, int pitch)
         if (SDL_LockSurface(sdl_scrn)<0)
             return;
     dst=(pixel *)sdl_scrn->pixels+y*sdl_scrn->pitch/PIXELSIZE+x;
+#ifdef __EMSCRIPTEN__
+    for (j=0; j<h; j++)
+    {
+        for (k=0; k<sdl_scale; k++)
+        {
+            for (i=0; i<w; i++)
+            {
+                pixel px = src[i];
+                px = PIXR(px) | (PIXG(px)<<8) | (PIXB(px)<<16) | 0xFF000000;
+                dst[i*2]=px;
+                dst[i*2+1]=px;
+            }
+            dst+=sdl_scrn->pitch/PIXELSIZE;
+        }
+        src+=pitch;
+    }
+#else
     if (SDL_MapRGB(sdl_scrn->format,0x33,0x55,0x77)!=PIXPACK(0x335577))
     {
         //pixel format conversion
@@ -385,6 +413,7 @@ void sdl_blit_2(int x, int y, int w, int h, pixel *src, int pitch)
             src+=pitch;
         }
     }
+#endif
     if (SDL_MUSTLOCK(sdl_scrn))
         SDL_UnlockSurface(sdl_scrn);
     SDL_UpdateRect(sdl_scrn,0,0,0,0);
@@ -3461,7 +3490,8 @@ void draw_parts(pixel *vid)
                 blendpixel(vid, nx+1, ny+1, cr, cg, cb, 112);
                 blendpixel(vid, nx-1, ny+1, cr, cg, cb, 112);
             }
-            if (decorations_enable && cmode!=CM_HEAT && cmode!=CM_LIFE && parts[i].dcolour)
+            if (decorations_enable && cmode!=CM_HEAT && cmode!=CM_LIFE &&
+                    t!=PT_LIFE && parts[i].dcolour)
                 blendpixel(vid, nx, ny, (parts[i].dcolour>>16)&0xFF, (parts[i].dcolour>>8)&0xFF, (parts[i].dcolour)&0xFF, (parts[i].dcolour>>24)&0xFF);
         }
 #endif

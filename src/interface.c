@@ -7,7 +7,11 @@
 #include <bzlib.h>
 #include <math.h>
 #include <time.h>
+#include <sys/stat.h>
 #include <http.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <md5.h>
 #include <font.h>
 #include <defines.h>
@@ -675,6 +679,10 @@ void draw_svf_ui(pixel *vid_buf, int alternate)// all the buttons at the bottom
     int c;
 
     //the open browser button
+#ifdef __EMSCRIPTEN__
+    drawtext(vid_buf, 4, YRES+(MENUSIZE-14), "\x81", 128, 128, 128, 255);
+    drawrect(vid_buf, 1, YRES+(MENUSIZE-16), 16, 14, 128, 128, 128, 255);
+#else
     if(alternate)
     {
         fillrect(vid_buf, 0, YRES+(MENUSIZE-16)-1, 18, 16, 255, 255, 255, 255);
@@ -685,25 +693,40 @@ void draw_svf_ui(pixel *vid_buf, int alternate)// all the buttons at the bottom
         drawtext(vid_buf, 4, YRES+(MENUSIZE-14), "\x81", 255, 255, 255, 255);
         drawrect(vid_buf, 1, YRES+(MENUSIZE-16), 16, 14, 255, 255, 255, 255);
     }
+#endif
 
     // the reload button
+#ifdef __EMSCRIPTEN__
+    c = 128;
+#else
     c = (svf_open || svf_fileopen) ? 255 : 128;
+#endif
     drawtext(vid_buf, 23, YRES+(MENUSIZE-14), "\x91", c, c, c, 255);
     drawrect(vid_buf, 19, YRES+(MENUSIZE-16), 16, 14, c, c, c, 255);
 
     // the save sim button
     if(alternate)
     {
+#ifdef __EMSCRIPTEN__
+        fillrect(vid_buf, 36, YRES+(MENUSIZE-16)-1, 152, 16, 64, 64, 64, 255);
+        drawtext(vid_buf, 40, YRES+(MENUSIZE-14), "\x82", 160, 160, 160, 255);
+        drawtext(vid_buf, 58, YRES+(MENUSIZE-12), "[save to disk]", 160, 160, 160, 255);
+#else
         fillrect(vid_buf, 36, YRES+(MENUSIZE-16)-1, 152, 16, 255, 255, 255, 255);
         drawtext(vid_buf, 40, YRES+(MENUSIZE-14), "\x82", 0, 0, 0, 255);
         if(svf_fileopen)
             drawtext(vid_buf, 58, YRES+(MENUSIZE-12), svf_filename, 0, 0, 0, 255);
         else
             drawtext(vid_buf, 58, YRES+(MENUSIZE-12), "[save to disk]", 0, 0, 0, 255);
+#endif
     }
     else
     {
+#ifdef __EMSCRIPTEN__
+        c = 128;
+#else
         c = svf_login ? 255 : 128;
+#endif
         drawtext(vid_buf, 40, YRES+(MENUSIZE-14), "\x82", c, c, c, 255);
         if (svf_open)
             drawtextmax(vid_buf, 58, YRES+(MENUSIZE-12), 125, svf_name, c, c, c, 255);
@@ -714,12 +737,17 @@ void draw_svf_ui(pixel *vid_buf, int alternate)// all the buttons at the bottom
             drawdots(vid_buf, 55, YRES+(MENUSIZE-15), 12, c, c, c, 255);
     }
 
+#ifdef __EMSCRIPTEN__
+    c = 128;
+#else
     c = (svf_login && svf_open) ? 255 : 128;
+#endif
 
     //the vote buttons
     drawrect(vid_buf, 189, YRES+(MENUSIZE-16), 14, 14, c, c, c, 255);
     drawrect(vid_buf, 203, YRES+(MENUSIZE-16), 14, 14, c, c, c, 255);
 
+#ifndef __EMSCRIPTEN__
     if (svf_myvote==1 && (svf_login && svf_open))
     {
         fillrect(vid_buf, 189, YRES+(MENUSIZE-16), 14, 14, 0, 108, 10, 255);
@@ -730,6 +758,10 @@ void draw_svf_ui(pixel *vid_buf, int alternate)// all the buttons at the bottom
     }
     drawtext(vid_buf, 192, YRES+(MENUSIZE-12), "\xCB", 0, 187, 18, c);
     drawtext(vid_buf, 205, YRES+(MENUSIZE-14), "\xCA", 187, 40, 0, c);
+#else
+    drawtext(vid_buf, 192, YRES+(MENUSIZE-12), "\xCB", c, c, c, 255);
+    drawtext(vid_buf, 205, YRES+(MENUSIZE-14), "\xCA", c, c, c, 255);
+#endif
 
     //the tags button
     drawtext(vid_buf, 222, YRES+(MENUSIZE-15), "\x83", c, c, c, 255);
@@ -745,12 +777,17 @@ void draw_svf_ui(pixel *vid_buf, int alternate)// all the buttons at the bottom
     drawrect(vid_buf, XRES-143+BARSIZE/*367*/, YRES+(MENUSIZE-16), 16, 14, 255, 255, 255, 255);
 
     //the login button
-    drawtext(vid_buf, XRES-122+BARSIZE/*388*/, YRES+(MENUSIZE-13), "\x84", 255, 255, 255, 255);
+#ifdef __EMSCRIPTEN__
+    c = 128;
+#else
+    c = 255;
+#endif
+    drawtext(vid_buf, XRES-122+BARSIZE/*388*/, YRES+(MENUSIZE-13), "\x84", c, c, c, 255);
     if (svf_login)
-        drawtextmax(vid_buf, XRES-104+BARSIZE/*406*/, YRES+(MENUSIZE-12), 66, svf_user, 255, 255, 255, 255);
+        drawtextmax(vid_buf, XRES-104+BARSIZE/*406*/, YRES+(MENUSIZE-12), 66, svf_user, c, c, c, 255);
     else
-        drawtext(vid_buf, XRES-104+BARSIZE/*406*/, YRES+(MENUSIZE-12), "[sign in]", 255, 255, 255, 255);
-    drawrect(vid_buf, XRES-125+BARSIZE/*385*/, YRES+(MENUSIZE-16), 91, 14, 255, 255, 255, 255);
+        drawtext(vid_buf, XRES-104+BARSIZE/*406*/, YRES+(MENUSIZE-12), "[sign in]", c, c, c, 255);
+    drawrect(vid_buf, XRES-125+BARSIZE/*385*/, YRES+(MENUSIZE-16), 91, 14, c, c, c, 255);
 
     //te pause button
     if (sys_pause)
@@ -2397,6 +2434,9 @@ int sdl_poll(void)
         }
     }
     sdl_mod = SDL_GetModState();
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(1);
+#endif
     return 0;
 }
 
@@ -3388,7 +3428,7 @@ int open_ui(pixel *vid_buf, char *save_id, char *save_date)
     float ryf;
 
     char *uri, *uri_2, *o_uri, *uri_3;
-    void *data = NULL, *info_data, *thumb_data_full;
+    void *data = NULL, *info_data, *thumb_data_full, *cached_thumb_data = NULL;
     save_info *info = calloc(sizeof(save_info), 1);
     void *http = NULL, *http_2 = NULL, *http_3 = NULL;
     int lasttime = TIMEOUT;
@@ -3443,12 +3483,13 @@ int open_ui(pixel *vid_buf, char *save_id, char *save_date)
     }
 
     //Try to load the thumbnail from the cache
-    if(!thumb_cache_find(save_id, &thumb_data, &thumb_data_size))
+    if(!thumb_cache_find(save_id, &cached_thumb_data, &thumb_data_size))
     {
         thumb_data = NULL;
     }
     else
     {
+        thumb_data = cached_thumb_data;
         //We found a thumbnail in the cache, we'll draw this one while we wait for the full image to load.
         int finw, finh;
         pixel *thumb_imgdata = ptif_unpack(thumb_data, thumb_data_size, &finw, &finh);

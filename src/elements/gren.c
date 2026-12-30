@@ -29,6 +29,7 @@ int update_GREN(UPDATE_FUNC_ARGS) {
                             pv[y/CELL+1][x/CELL+1] += 10.0f;
                     }
                     kill_part(i);
+                    return 1;
                 }
                 if (parts[r>>PS].type==PT_SPRK || parts[r>>PS].type==PT_FIRE || parts[r>>PS].type==PT_PLSM){
                     int temporaro = 1000;
@@ -49,6 +50,7 @@ int update_GREN(UPDATE_FUNC_ARGS) {
                             pv[y/CELL+1][x/CELL+1] += 2.0f;
                     }
                     kill_part(i);
+                    return 1;
                 }
             }
     return 0;

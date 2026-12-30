@@ -47,7 +47,8 @@ int update_FGUN(UPDATE_FUNC_ARGS) {
 										if (nyy!=0 || nxx!=0) {
 											//create_part(-1, x+nxi+nxx, y+nyi+nyy, PT_SPRK);
 										}
-										if (!(nostop && (ptypes[parts[r>>PS].ctype].properties&PROP_CONDUCTS))) {
+										int ctype = parts[r>>PS].ctype;
+										if (!(nostop && ctype>=0 && ctype<PT_NUM && (ptypes[ctype].properties&PROP_CONDUCTS))) {
 											docontinue = 0;
 										} else {
 											docontinue = 1;

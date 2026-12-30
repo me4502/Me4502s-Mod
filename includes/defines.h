@@ -13,7 +13,7 @@
 #define SAVE_VERSION 55
 #define MINOR_VERSION 0
 #define BETA_VERSION 13
-#define BETA
+// #define BETA
 //VersionInfoEnd
 
 #define IDENT_VERSION "G" //Change this if you're not Simon! It should be a single letter.

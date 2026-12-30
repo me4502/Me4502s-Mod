@@ -26,6 +26,77 @@ unsigned char cb_bmap[YRES/CELL][XRES/CELL];
 unsigned char cb_emap[YRES/CELL][XRES/CELL];
 
 int pfree;
+static int free_list_empty_confirmed;
+static void reset_nonfinite_particle_velocity(int i)
+{
+    if (!isfinite(parts[i].vx))
+        parts[i].vx = 0.0f;
+    if (!isfinite(parts[i].vy))
+        parts[i].vy = 0.0f;
+}
+
+static void rebuild_free_list(void)
+{
+    int i, last = -1;
+
+    pfree = -1;
+    for (i=0; i<NPART; i++)
+    {
+        if (parts[i].type == PT_NONE)
+        {
+            if (last < 0)
+                pfree = i;
+            else
+                parts[last].life = i;
+            last = i;
+        }
+    }
+    if (last >= 0)
+        parts[last].life = -1;
+}
+
+static int ensure_free_list(void)
+{
+    int next;
+
+    if (pfree == -1)
+    {
+        if (free_list_empty_confirmed)
+            return 0;
+        rebuild_free_list();
+        if (pfree == -1)
+        {
+            free_list_empty_confirmed = 1;
+            return 0;
+        }
+        return 1;
+    }
+    if (pfree >= 0 && pfree < NPART && parts[pfree].type == PT_NONE)
+    {
+        if (pfree > parts_lastActiveIndex)
+        {
+            parts[pfree].life = pfree+1 < NPART ? pfree+1 : -1;
+            return 1;
+        }
+        next = parts[pfree].life;
+        if (next == -1 || (next >= 0 && next < NPART && parts[next].type == PT_NONE))
+            return 1;
+    }
+
+    rebuild_free_list();
+    return pfree != -1;
+}
+
+int alloc_free_part(void)
+{
+    int i;
+
+    if (!ensure_free_list())
+        return -1;
+    i = pfree;
+    pfree = parts[i].life;
+    return i;
+}
 
 unsigned pmap[YRES][XRES];
 unsigned cb_pmap[YRES][XRES];
@@ -626,6 +697,8 @@ void kill_part(int i)//kills particle number i
 {
     int x, y;
 
+    if (i<0 || i>=NPART || parts[i].type==PT_NONE)
+        return;
     x = (int)(parts[i].x+0.5f);
     y = (int)(parts[i].y+0.5f);
     if (parts[i].type == PT_STKM)
@@ -657,6 +730,7 @@ void kill_part(int i)//kills particle number i
     }
 
     parts[i].type = PT_NONE;
+    free_list_empty_confirmed = 0;
     parts[i].life = pfree;
     pfree = i;
 }
@@ -667,7 +741,9 @@ _inline void part_change_type(int i, int x, int y, int t)
 inline void part_change_type(int i, int x, int y, int t)//changes the type of particle number i, to t.  This also changes pmap at the same time.
 #endif
 {
-    if (x<0 || y<0 || x>=XRES || y>=YRES || i>=NPART || t<0 || t>=PT_NUM)
+    if (x<0 || y<0 || x>=XRES || y>=YRES || i<0 || i>=NPART || t<0 || t>=PT_NUM)
+        return;
+    if (parts[i].type==PT_NONE)
         return;
     if (!ptypes[t].enabled)
         t = PT_NONE;
@@ -677,14 +753,13 @@ inline void part_change_type(int i, int x, int y, int t)//changes the type of pa
     if (parts[i].type == PT_STKM2)
         player2[27] = 0;
     parts[i].type = t;
-    if (t==PT_PHOT && parts[i].type != PT_CPPA || t==PT_NEUT && parts[i].type != PT_CPPA)
+    if (t==PT_PHOT || t==PT_NEUT)
     {
         photons[y][x] = t|(i<<PS);
         if ((pmap[y][x]>>PS)==i)
             pmap[y][x] = 0;
-        t = i<<PS;
     }
-    else if (parts[i].type != PT_CPPA)
+    else if (t != PT_CPPA)
     {
         pmap[y][x] = t|(i<<PS);
         if ((photons[y][x]>>PS)==i)
@@ -716,7 +791,6 @@ inline int create_part(int p, int x, int y, int tv)//the function for creating a
 #endif
 {
     int i;
-    parts[i].actas = 0;
     int t = tv & TYPE;
     int v = (tv >> PS) & TYPE;
 
@@ -878,7 +952,7 @@ inline int create_part(int p, int x, int y, int tv)//the function for creating a
                 }
             }
         }
-        if (pfree == -1)
+        if (!ensure_free_list())
             return -1;
         i = pfree;
         pfree = parts[i].life;
@@ -905,20 +979,24 @@ inline int create_part(int p, int x, int y, int tv)//the function for creating a
         }
         if (photons[y][x] && (t==PT_PHOT||t==PT_NEUT))
             return -1;
-        if (pfree == -1)
+        if (!ensure_free_list())
             return -1;
         i = pfree;
         pfree = parts[i].life;
     }
     else if (p==-3)//skip pmap checks, e.g. for sing explosion
     {
-        if (pfree == -1)
+        if (!ensure_free_list())
             return -1;
         i = pfree;
         pfree = parts[i].life;
     }
     else
+    {
+        if (p<0 || p>=NPART || parts[p].type==PT_NONE)
+            return -1;
         i = p;
+    }
 
     if (i>parts_lastActiveIndex) parts_lastActiveIndex = i;
 
@@ -1259,7 +1337,7 @@ static void create_gain_photon(int pp)//photons from PHOT going through GLOW
     float xx, yy;
     int i, lr, temp_bin, nx, ny;
 
-    if (pfree == -1)
+    if (!ensure_free_list())
         return;
     i = pfree;
 
@@ -1310,7 +1388,7 @@ static void create_cherenkov_photon(int pp)//photons from NEUT going through GLA
     int i, lr, nx, ny;
     float r, eff_ior;
 
-    if (pfree == -1)
+    if (!ensure_free_list())
         return;
     i = pfree;
 
@@ -2009,8 +2087,26 @@ void update_particles_i(pixel *vid, int start, int inc)
                 set_emap(x/CELL, y/CELL);
 
             //adding to velocity from the particle's velocity
-            vx[y/CELL][x/CELL] = vx[y/CELL][x/CELL]*parts[i].airloss + parts[i].airdrag*parts[i].vx;
-            vy[y/CELL][x/CELL] = vy[y/CELL][x/CELL]*parts[i].airloss + parts[i].airdrag*parts[i].vy;
+            {
+                float air_vx_before = vx[y/CELL][x/CELL];
+                float air_vy_before = vy[y/CELL][x/CELL];
+                float air_vx_base = air_vx_before*parts[i].airloss;
+                float air_vy_base = air_vy_before*parts[i].airloss;
+                vx[y/CELL][x/CELL] = air_vx_base;
+                vy[y/CELL][x/CELL] = air_vy_base;
+                if (parts[i].airdrag != 0.0f)
+                {
+                    vx[y/CELL][x/CELL] += parts[i].airdrag*parts[i].vx;
+                    vy[y/CELL][x/CELL] += parts[i].airdrag*parts[i].vy;
+                }
+                if (!isfinite(vx[y/CELL][x/CELL]) || !isfinite(vy[y/CELL][x/CELL]))
+                {
+                    if (!isfinite(vx[y/CELL][x/CELL]))
+                        vx[y/CELL][x/CELL] = isfinite(air_vx_base) ? air_vx_base : 0.0f;
+                    if (!isfinite(vy[y/CELL][x/CELL]))
+                        vy[y/CELL][x/CELL] = isfinite(air_vy_base) ? air_vy_base : 0.0f;
+                }
+            }
 
             if (t==PT_GAS||t==PT_NBLE||t==PT_HLIM||t==PT_RDON||t==PT_XNON||t==PT_ARGN||t==PT_KPTN)
             {
@@ -2070,8 +2166,14 @@ void update_particles_i(pixel *vid, int start, int inc)
             parts[i].vx *= parts[i].loss;
             parts[i].vy *= parts[i].loss;
             //particle gets velocity from the vx and vy maps
-            parts[i].vx += ptypes[t].advection*vx[y/CELL][x/CELL] + pGravX;
-            parts[i].vy += ptypes[t].advection*vy[y/CELL][x/CELL] + pGravY;
+            if (ptypes[t].advection != 0.0f)
+            {
+                parts[i].vx += ptypes[t].advection*vx[y/CELL][x/CELL];
+                parts[i].vy += ptypes[t].advection*vy[y/CELL][x/CELL];
+            }
+            parts[i].vx += pGravX;
+            parts[i].vy += pGravY;
+            reset_nonfinite_particle_velocity(i);
 
 
             if (ptypes[t].diffusion)//the random diffusion that gasses have
@@ -2436,6 +2538,8 @@ void update_particles_i(pixel *vid, int start, int inc)
 killed:
             if (parts[i].type == PT_NONE)//if its dead, skip to next particle
                 continue;
+
+            reset_nonfinite_particle_velocity(i);
 
             if (!parts[i].vx&&!parts[i].vy)//if its not moving, skip to next particle, movement code it next
                 continue;
@@ -2854,6 +2958,9 @@ killed:
                 }
             }
 movedone:
+            if (parts[i].type != PT_NONE &&
+                    (!isfinite(parts[i].vx) || !isfinite(parts[i].vy)))
+                reset_nonfinite_particle_velocity(i);
             continue;
         }
 }
@@ -2869,6 +2976,11 @@ void update_particles(pixel *vid)//doesn't update the particles themselves, but 
     int pt = 0, pc = 0;
     pthread_t *InterThreads;
 #endif
+
+    if (parts_lastActiveIndex>=NPART)
+    {
+        parts_lastActiveIndex = NPART-1;
+    }
 
     memset(pmap, 0, sizeof(pmap));
     memset(photons, 0, sizeof(photons));
@@ -2897,9 +3009,19 @@ void update_particles(pixel *vid)//doesn't update the particles themselves, but 
             lastPartUnused = i;
         }
     }
-    if (parts_lastActiveIndex>=NPART-1) parts[lastPartUnused].life = -1;
-    else parts[lastPartUnused].life = parts_lastActiveIndex+1;
+    if (lastPartUnused < 0)
+    {
+        pfree = parts_lastActiveIndex+1;
+        if (pfree>=NPART)
+            pfree = -1;
+    }
+    else if (parts_lastActiveIndex>=NPART-1)
+        parts[lastPartUnused].life = -1;
+    else
+        parts[lastPartUnused].life = parts_lastActiveIndex+1;
     parts_lastActiveIndex = lastPartUsed;
+    if (pfree != -1)
+        free_list_empty_confirmed = 0;
     for (y=0; y<YRES/CELL; y++)
     {
         for (x=0; x<XRES/CELL; x++)
@@ -3500,96 +3622,63 @@ inline void orbitalparts_set(int *block1, int *block2, int resblock1[], int resb
     *block1 = block1tmp;
     *block2 = block2tmp;
 }
-void grav_mask_r(int x, int y, char checkmap[YRES/CELL][XRES/CELL], char shape[YRES/CELL][XRES/CELL], char *shapeout)
-{
-    if(x < 0 || x >= XRES/CELL || y < 0 || y >= YRES/CELL)
-        return;
-    if(x == 0 || y ==0 || y == (YRES/CELL)-1 || x == (XRES/CELL)-1)
-        *shapeout = 1;
-    checkmap[y][x] = 1;
-    shape[y][x] = 1;
-    if(x-1 >= 0 && !checkmap[y][x-1] && bmap[y][x-1]!=WL_GRAV+200)
-        grav_mask_r(x-1, y, checkmap, shape, shapeout);
-    if(y-1 >= 0 && !checkmap[y-1][x] && bmap[y-1][x]!=WL_GRAV+200)
-        grav_mask_r(x, y-1, checkmap, shape, shapeout);
-    if(x+1 < XRES/CELL && !checkmap[y][x+1] && bmap[y][x+1]!=WL_GRAV+200)
-        grav_mask_r(x+1, y, checkmap, shape, shapeout);
-    if(y+1 < YRES/CELL && !checkmap[y+1][x] && bmap[y+1][x]!=WL_GRAV+200)
-        grav_mask_r(x, y+1, checkmap, shape, shapeout);
-    return;
-}
-struct mask_el
-{
-    char *shape;
-    char shapeout;
-    void *next;
-};
-typedef struct mask_el mask_el;
-void mask_free(mask_el *c_mask_el)
-{
-    if(c_mask_el==NULL)
-        return;
-    if(c_mask_el->next!=NULL)
-        mask_free(c_mask_el->next);
-    free(c_mask_el->shape);
-    free(c_mask_el);
-}
 void gravity_mask()
 {
     char checkmap[YRES/CELL][XRES/CELL];
-    int x = 0, y = 0;
-    mask_el *t_mask_el = NULL;
-    mask_el *c_mask_el = NULL;
+    static int pending[YRES/CELL * XRES/CELL];
+    const int dx[4] = {-1, 0, 1, 0};
+    const int dy[4] = {0, -1, 0, 1};
+    int x, y, i, index, current_x, current_y, next_x, next_y;
+    int head, tail, touches_edge, direction;
+
     memset(checkmap, 0, sizeof(checkmap));
+    memset(gravmask, 0, sizeof(gravmask));
     for(x = 0; x < XRES/CELL; x++)
     {
         for(y = 0; y < YRES/CELL; y++)
         {
             if(bmap[y][x]!=WL_GRAV+200 && checkmap[y][x] == 0)
             {
-                //Create a new shape
-                if(t_mask_el==NULL)
+                head = 0;
+                tail = 0;
+                touches_edge = 0;
+                checkmap[y][x] = 1;
+                pending[tail++] = y*(XRES/CELL)+x;
+
+                while(head < tail)
                 {
-                    t_mask_el = malloc(sizeof(mask_el));
-                    t_mask_el->shape = malloc((XRES/CELL)*(YRES/CELL));
-                    memset(t_mask_el->shape, 0, (XRES/CELL)*(YRES/CELL));
-                    t_mask_el->shapeout = 0;
-                    t_mask_el->next = NULL;
-                    c_mask_el = t_mask_el;
+                    index = pending[head++];
+                    current_x = index % (XRES/CELL);
+                    current_y = index / (XRES/CELL);
+
+                    if(current_x == 0 || current_y == 0 ||
+                        current_y == (YRES/CELL)-1 || current_x == (XRES/CELL)-1)
+                        touches_edge = 1;
+
+                    for(direction = 0; direction < 4; direction++)
+                    {
+                        next_x = current_x + dx[direction];
+                        next_y = current_y + dy[direction];
+                        if(next_x >= 0 && next_x < XRES/CELL &&
+                            next_y >= 0 && next_y < YRES/CELL &&
+                            !checkmap[next_y][next_x] &&
+                            bmap[next_y][next_x] != WL_GRAV+200)
+                        {
+                            checkmap[next_y][next_x] = 1;
+                            pending[tail++] = next_y*(XRES/CELL)+next_x;
+                        }
+                    }
                 }
-                else
+
+                if(touches_edge)
                 {
-                    c_mask_el->next = malloc(sizeof(mask_el));
-                    c_mask_el = c_mask_el->next;
-                    c_mask_el->shape = malloc((XRES/CELL)*(YRES/CELL));
-                    memset(c_mask_el->shape, 0, (XRES/CELL)*(YRES/CELL));
-                    c_mask_el->shapeout = 0;
-                    c_mask_el->next = NULL;
+                    for(i = 0; i < tail; i++)
+                    {
+                        index = pending[i];
+                        gravmask[index/(XRES/CELL)][index%(XRES/CELL)] = 0xFFFFFFFF;
+                    }
                 }
-                //Fill the shape
-                grav_mask_r(x, y, checkmap, c_mask_el->shape, &c_mask_el->shapeout);
             }
         }
     }
-    c_mask_el = t_mask_el;
-    memset(gravmask, 0, sizeof(gravmask));
-    while(c_mask_el!=NULL)
-    {
-        char *cshape = c_mask_el->shape;
-        for(x = 0; x < XRES/CELL; x++)
-        {
-            for(y = 0; y < YRES/CELL; y++)
-            {
-                if(cshape[y*(XRES/CELL)+x])
-                {
-                    if(c_mask_el->shapeout)
-                        gravmask[y][x] = 0xFFFFFFFF;
-                    else
-                        gravmask[y][x] = 0x00000000;
-                }
-            }
-        }
-        c_mask_el = c_mask_el->next;
-    }
-    mask_free(t_mask_el);
 }
