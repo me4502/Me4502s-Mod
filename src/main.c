@@ -1776,6 +1776,7 @@ int main(int argc, char *argv[])
     char *ver_data=NULL, *check_data=NULL, *tmp;
     //char console_error[255] = "";
     int result, i, j, bq, fire_fc=0, do_check=0, do_s_check=0, old_version=0, http_ret=0,http_s_ret=0, major, minor, old_ver_len, new_message_len=0;
+    int lua_mods_available = 0;
 #ifdef INTERNAL
     int vs = 0;
 #endif
@@ -2020,27 +2021,36 @@ http_ver_check = http_async_req_start(NULL, "http://bbgmod.webs.com/version.txt"
     }
 #ifdef WIN32
     _mkdir("lua");
-    if (exists("lua" PATH_SEP "mods.txt")!=1)
+    lua_mods_available = exists("lua" PATH_SEP "mods.txt") == 1;
+    if (!lua_mods_available)
     {
         FILE *f=fopen("lua" PATH_SEP "mods.txt", "wb");
-        if (!f)
-            return 1;
-        fclose(f);
+        if (f)
+        {
+            fclose(f);
+            lua_mods_available = 1;
+        }
     }
 #else
-mkdir("lua", 0755);
-if (exists("lua" PATH_SEP "mods.txt")!=1)
-{
-    FILE *f=fopen("lua" PATH_SEP "mods.txt", "wb");
-    if (!f)
-        return 1;
-    fclose(f);
-}
+    mkdir("lua", 0755);
+    lua_mods_available = exists("lua" PATH_SEP "mods.txt") == 1;
+    if (!lua_mods_available)
+    {
+        FILE *f=fopen("lua" PATH_SEP "mods.txt", "wb");
+        if (f)
+        {
+            fclose(f);
+            lua_mods_available = 1;
+        }
+    }
 #endif
 #ifdef LUACONSOLE
     luacon_eval("dofile(\"autorun.lua\")"); //Autorun lua script...
     luacon_eval("dofile(\"lua" PATH_SEP "autorun.lua\")"); //Autorun lua script...
-    luacon_eval("dofile(\"modloader.lua\")");
+    if (lua_mods_available)
+        luacon_eval("dofile(\"modloader.lua\")");
+    else
+        fprintf(stderr, "Lua mod list is unavailable; skipping the mod loader.\n");
     printf(luacon_geterror(), "/n");
 #endif
     while (!sdl_poll()) //the main loop

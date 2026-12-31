@@ -110,3 +110,30 @@ powder-x-ogl: $(SOURCES)
 	gcc -o $@ $(CFLAGS) $(OFLAGS) $(LFLAGS_X) $(MFLAGS) $(SOURCES) -DOpenGL -DMACOSX -DPIX32BGRA -arch x86_64 -framework Cocoa -framework SDL -framework OpenGL -framework Python
 	strip $@ 
 	mv $@ build
+
+# Apple Silicon macOS build. Keep the legacy x86_64 targets above unchanged.
+MACOS_ARM64_CC ?= clang
+MACOS_ARM64_SDL_PREFIX ?= $(shell brew --prefix sdl12-compat 2>/dev/null)
+MACOS_ARM64_LUA_PREFIX ?= $(shell brew --prefix luajit 2>/dev/null)
+MACOS_ARM64_FFTW_PREFIX ?= $(shell brew --prefix fftw 2>/dev/null)
+MACOS_ARM64_CFLAGS := $(CFLAGS) -I$(MACOS_ARM64_SDL_PREFIX)/include -O3 -ffast-math -DMACOSX -DPIX32OGL -arch arm64
+MACOS_ARM64_LDFLAGS := -L$(MACOS_ARM64_SDL_PREFIX)/lib -L$(MACOS_ARM64_LUA_PREFIX)/lib -L$(MACOS_ARM64_FFTW_PREFIX)/lib
+MACOS_ARM64_LIBS := -lSDLmain -lSDL -lluajit-5.1 -lfftw3f -lbz2 -lm -pthread -framework Cocoa -framework ApplicationServices -framework CoreFoundation
+
+.PHONY: powder-macos-arm64
+powder-macos-arm64: build/powder-macos-arm64
+
+build/powder-macos-arm64: Makefile $(SOURCES) $(wildcard includes/*.h includes/lua5.1/*.h)
+	mkdir -p build
+	$(MACOS_ARM64_CC) $(MACOS_ARM64_CFLAGS) $(SOURCES) $(MACOS_ARM64_LDFLAGS) $(MACOS_ARM64_LIBS) -o $@
+
+MACOS_ARM64_APP := build/Me4502s Mod.app
+MACOS_ARM64_CONTENTS := $(MACOS_ARM64_APP)/Contents
+
+.PHONY: powder-macos-app
+powder-macos-app: powder-macos-arm64
+	rm -rf "$(MACOS_ARM64_APP)"
+	mkdir -p "$(MACOS_ARM64_CONTENTS)/MacOS" "$(MACOS_ARM64_CONTENTS)/Resources"
+	cp build/powder-macos-arm64 "$(MACOS_ARM64_CONTENTS)/MacOS/powder-macos-arm64"
+	cp src/Resources/Info-macos-arm64.plist "$(MACOS_ARM64_CONTENTS)/Info.plist"
+	cp src/Resources/powder.icns "$(MACOS_ARM64_CONTENTS)/Resources/powder.icns"
